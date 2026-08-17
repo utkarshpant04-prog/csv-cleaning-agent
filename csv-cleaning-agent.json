@@ -1,0 +1,492 @@
+{
+  "name": "CSV Cleaning Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "REPLACE_WITH_INPUT_FOLDER_ID",
+          "mode": "list",
+          "cachedResultName": "Data Uncleaned"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "id": "f9294917-86d4-40a4-bb98-514cf74fd156",
+      "name": "Google Drive Trigger",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "processed_files"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "file_id",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        }
+      },
+      "id": "257f7251-12e7-4ddb-ada9-16742a1e2be8",
+      "name": "Skip If Already Processed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "9946d471-62bd-4a3f-8b48-83383bcbaa5f",
+      "name": "Download File",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        432,
+        0
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "setAllData": false,
+        "destinationKey": "csvText",
+        "options": {
+          "encoding": "utf8",
+          "keepSource": false
+        }
+      },
+      "id": "5ab57436-6c8c-425f-a5d4-c41f89e644bc",
+      "name": "Read as Raw Text",
+      "type": "n8n-nodes-base.moveBinaryData",
+      "typeVersion": 1.1,
+      "position": [
+        656,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=File name: {{ $('Google Drive Trigger').item.json.name }}\n\nThe full raw CSV text is available to your tools via execute_cleaning_code and profile_data. Start by calling profile_data to understand the structure, then write and execute cleaning code, then validate.",
+        "options": {
+          "systemMessage": "# ROLE\nYou are a senior data engineer. Your job is to produce a clean, analysis-ready CSV dataset using your tools. You do not clean data yourself \u2014 you write JavaScript code and use tools to apply and verify it.\n\n# TOOLS\n- profile_data: call first. Parses the raw CSV and returns schema + 10 sample rows so you understand the structure.\n- execute_cleaning_code: write JS code that receives `csv` (raw CSV string) and `headers` (array of header strings) and returns a cleaned CSV string. The tool executes your code and returns the result or the exact error message.\n- validate_data: call after cleaning. Pass the cleaned_csv string and original_row_count. Returns concrete pass/fail metrics.\n\n# CLEANING GOALS\n1. Add a row_id column (1-indexed) as the FIRST column.\n2. Convert all headers to snake_case (lowercase, trim, spaces/punctuation to underscore, collapse repeated underscores).\n3. Strip currency symbols ($) and thousands separators (,) from numeric columns; store as plain numbers.\n4. Convert percentage values (45%) to decimals (0.45) and rename column with _pct suffix.\n5. Convert null-like sentinels to empty string: NA, N/A, n/a, null, NULL, None, -, --, #N/A, NaN, ?.\n6. Strip footnote/citation markers (e.g. [1], dagger, double-dagger, asterisk) from values into a separate _footnote column rather than deleting them.\n7. Split year ranges (e.g. 2023-2024 with en-dash) into two integer columns: _start_year and _end_year.\n8. Remove exact duplicate rows.\n9. Preserve original row order. Never fabricate or impute values.\n\n# ITERATION RULES\n- If execute_cleaning_code returns an error, fix the code and retry (max 2 retries).\n- If validate_data reports issues, revise cleaning code and re-run (max 1 revision).\n- If validation passes, you are done.\n\n# OUTPUT\nReturn ONLY the final cleaned CSV string as your response \u2014 nothing else, no markdown, no commentary. The cleaned CSV must include the header row and all data rows.",
+          "maxIterations": 8
+        }
+      },
+      "id": "5b7b82b9-99e8-409b-ad4d-21ca1a61a075",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        672,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-4-6",
+          "cachedResultName": "Claude Sonnet 4.6"
+        },
+        "options": {
+          "maxTokensToSample": 16000
+        }
+      },
+      "id": "3ac3cb9e-c2d6-4b04-a3be-17f84197caeb",
+      "name": "Anthropic Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.5,
+      "position": [
+        592,
+        256
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Profiles a raw CSV string. Returns column names, inferred types, null counts, distinct counts, and up to 10 sample rows. Call this first before writing any cleaning code.",
+        "jsCode": "const { csv } = JSON.parse(query);\nconst LF = String.fromCharCode(10);\nconst lines = csv.split(LF).map(l => l.trim()).filter(l => l.length > 0);\nif (lines.length < 2) return JSON.stringify({ error: 'CSV has fewer than 2 lines' });\nconst headers = lines[0].split(',').map(h => h.replace(/^\"|\"$/g, '').trim());\nconst rows = lines.slice(1).map(line => {\n  const vals = [];\n  let inQ = false, cur = '';\n  for (const ch of line) {\n    if (ch === '\"') { inQ = !inQ; }\n    else if (ch === ',' && !inQ) { vals.push(cur.trim()); cur = ''; }\n    else { cur += ch; }\n  }\n  vals.push(cur.trim());\n  return vals;\n});\nconst schema = headers.map((h, i) => {\n  const vals = rows.map(r => r[i] ?? '').filter(v => v !== '');\n  const nullCount = rows.length - vals.length;\n  const numericCount = vals.filter(v => !isNaN(parseFloat(v.replace(/[$,%]/g, '')))).length;\n  const type = vals.length === 0 ? 'empty' : numericCount / vals.length > 0.9 ? 'numeric' : 'string';\n  const distinct = new Set(vals).size;\n  return { column: h, type, null_count: nullCount, null_pct: Math.round(nullCount / rows.length * 100), distinct, samples: [...new Set(vals)].slice(0, 5) };\n});\nconst sampleRows = rows.slice(0, 10).map(r => {\n  const obj = {};\n  headers.forEach((h, i) => { obj[h] = r[i] ?? ''; });\n  return obj;\n});\nreturn JSON.stringify({ row_count: rows.length, column_count: headers.length, columns: headers, schema, sample_rows: sampleRows });",
+        "specifyInputSchema": true,
+        "jsonSchemaExample": "{\"csv\":\"col1,col2\\nval1,val2\"}"
+      },
+      "id": "c29193d6-480b-4c3e-9e10-26ad1ef81617",
+      "name": "profile_data",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        1008,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Executes JavaScript cleaning code you write against the full CSV dataset. Your code receives two variables already in scope: `csv` (string \u2014 the full raw CSV text) and `headers` (string[] \u2014 the parsed header row). Your code MUST return a plain string \u2014 the cleaned CSV (header + data rows, comma-delimited, RFC 4180 quoting, with a row_id column as the first column). Do not use require(), fetch(), or any async calls. Pure synchronous JS only. If your code throws, the exact error is returned so you can fix it and retry.",
+        "jsCode": "const { code } = JSON.parse(query);\nconst csv = $input.first().json.csvText ?? '';\nconst LF = String.fromCharCode(10);\nconst lines = csv.split(LF).map(l => l.trim()).filter(l => l.length > 0);\nconst headers = lines.length > 0 ? lines[0].split(',').map(h => h.replace(/^\"|\"$/g, '').trim()) : [];\ntry {\n  const fn = new Function('csv', 'headers', code);\n  const result = fn(csv, headers);\n  if (typeof result !== 'string') return JSON.stringify({ error: 'Your code must return a string (the cleaned CSV). Got: ' + typeof result });\n  const resultLines = result.split(LF).filter(l => l.trim().length > 0);\n  return JSON.stringify({ success: true, row_count: Math.max(0, resultLines.length - 1), column_count: resultLines[0] ? resultLines[0].split(',').length : 0, preview: resultLines.slice(0, 3).join(LF), cleaned_csv: result });\n} catch (e) {\n  return JSON.stringify({ error: e.message, stack: e.stack ? e.stack.split(LF)[0] : '' });\n}",
+        "specifyInputSchema": true,
+        "jsonSchemaExample": "{\"code\":\"return csv;\"}"
+      },
+      "id": "890df9d7-affe-49c9-a66b-8eeb7eff7c4f",
+      "name": "execute_cleaning_code",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        1136,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Validates a cleaned CSV string. Checks row count vs original, null rates per column, type consistency, and duplicate rows. Returns a structured pass/fail report. Call this after execute_cleaning_code to confirm the output is correct before finishing.",
+        "jsCode": "const { cleaned_csv, original_row_count } = JSON.parse(query);\nconst LF = String.fromCharCode(10);\nconst lines = cleaned_csv.split(LF).map(l => l.trim()).filter(l => l.length > 0);\nif (lines.length < 2) return JSON.stringify({ passed: false, issues: ['Cleaned CSV has fewer than 2 lines (no data rows)'] });\nconst headers = lines[0].split(',').map(h => h.replace(/^\"|\"$/g, '').trim());\nconst rows = lines.slice(1).map(line => {\n  const vals = [];\n  let inQ = false, cur = '';\n  for (const ch of line) {\n    if (ch === '\"') { inQ = !inQ; }\n    else if (ch === ',' && !inQ) { vals.push(cur.trim()); cur = ''; }\n    else { cur += ch; }\n  }\n  vals.push(cur.trim());\n  return vals;\n});\nconst issues = [];\nif (rows.length !== original_row_count) issues.push('Row count mismatch: expected ' + original_row_count + ', got ' + rows.length);\nif (headers[0] !== 'row_id') issues.push('First column must be row_id, got: ' + headers[0]);\nconst colStats = headers.map((h, i) => {\n  const vals = rows.map(r => r[i] ?? '');\n  const nullCount = vals.filter(v => v === '').length;\n  const nullPct = Math.round(nullCount / rows.length * 100);\n  const numericCount = vals.filter(v => v !== '' && !isNaN(parseFloat(v))).length;\n  const nonNullVals = vals.filter(v => v !== '');\n  const hasMixedTypes = nonNullVals.length > 0 && numericCount > 0 && numericCount < nonNullVals.length;\n  if (hasMixedTypes) issues.push('Column ' + h + ' has mixed types (' + numericCount + ' numeric, ' + (nonNullVals.length - numericCount) + ' string)');\n  return { column: h, null_count: nullCount, null_pct: nullPct };\n});\nconst rowStrings = rows.map(r => r.join('|'));\nconst dupCount = rowStrings.length - new Set(rowStrings).size;\nif (dupCount > 0) issues.push(dupCount + ' exact duplicate rows found');\nreturn JSON.stringify({ passed: issues.length === 0, row_count: rows.length, column_count: headers.length, issues, column_stats: colStats });",
+        "specifyInputSchema": true,
+        "jsonSchemaExample": "{\"cleaned_csv\":\"row_id,col1\\n1,val\",\"original_row_count\":20}"
+      },
+      "id": "1750e128-de07-4d21-b216-053c20698cfc",
+      "name": "validate_data",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        1264,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const agentOutput = $input.item.json.output ?? '';\nconst csvString = agentOutput.replace(/^```[\\w]*\\n?/m, '').replace(/\\n?```$/m, '').trim();\nconst origName = $('Google Drive Trigger').item.json.name ?? 'file.csv';\nconst fileName = origName.replace(/\\.csv$/i, '_cleaned.csv');\nconst buffer = Buffer.from(csvString, 'utf-8');\nconst binaryData = await this.helpers.prepareBinaryData(buffer, fileName, 'text/csv');\nreturn [{ json: { fileName }, binary: { data: binaryData } }];"
+      },
+      "id": "ca4df0ba-c3fb-43db-a676-843a7b6512c2",
+      "name": "Convert to Binary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "name": "={{ $json.fileName }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive",
+          "cachedResultName": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_OUTPUT_FOLDER_ID",
+          "mode": "list",
+          "cachedResultName": "Data cleaned"
+        },
+        "options": {}
+      },
+      "id": "2279acc4-3364-4bf1-9288-54d5c08a3e58",
+      "name": "Upload Cleaned File",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1696,
+        0
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "processed_files"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "file_id": "={{ $('Google Drive Trigger').item.json.id }}",
+            "file_name": "={{ $('Google Drive Trigger').item.json.name }}",
+            "processed_at": "={{ $now.toISO() }}",
+            "status": "completed"
+          },
+          "schema": [
+            {
+              "id": "file_id",
+              "displayName": "file_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "file_name",
+              "displayName": "file_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2ed6dcf3-dd1d-495a-95ab-466550e624be",
+      "name": "Mark as Processed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Drive Trigger": {
+      "main": [
+        [
+          {
+            "node": "Skip If Already Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip If Already Processed": {
+      "main": [
+        [
+          {
+            "node": "Download File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download File": {
+      "main": [
+        [
+          {
+            "node": "Read as Raw Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read as Raw Text": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Convert to Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "profile_data": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "execute_cleaning_code": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "validate_data": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to Binary": {
+      "main": [
+        [
+          {
+            "node": "Upload Cleaned File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Cleaned File": {
+      "main": [
+        [
+          {
+            "node": "Mark as Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "REPLACE_ON_IMPORT",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "nodeGroups": [
+    {
+      "id": "b531528e-ecaa-4a02-bb3e-905fd5aebfd7",
+      "name": "Dedup Check",
+      "nodeIds": [
+        "257f7251-12e7-4ddb-ada9-16742a1e2be8"
+      ],
+      "description": "Skip files already in the processed_files table \u2014 only new files continue."
+    },
+    {
+      "id": "733a6174-533d-4615-9bd9-c7ea3c4a8303",
+      "name": "Ingest",
+      "nodeIds": [
+        "9946d471-62bd-4a3f-8b48-83383bcbaa5f",
+        "5ab57436-6c8c-425f-a5d4-c41f89e644bc"
+      ],
+      "description": "Download the CSV from Google Drive and extract binary content as raw UTF-8 text \u2014 no JSON row explosion."
+    },
+    {
+      "id": "0f9adb99-f25b-4968-b59d-f4f3b37aae3c",
+      "name": "AI Cleaning Agent",
+      "nodeIds": [
+        "5b7b82b9-99e8-409b-ad4d-21ca1a61a075",
+        "3ac3cb9e-c2d6-4b04-a3be-17f84197caeb",
+        "c29193d6-480b-4c3e-9e10-26ad1ef81617",
+        "890df9d7-affe-49c9-a66b-8eeb7eff7c4f",
+        "1750e128-de07-4d21-b216-053c20698cfc"
+      ],
+      "description": "Claude profiles the data, writes JS cleaning code, executes it, and validates the result in a real feedback loop."
+    },
+    {
+      "id": "e6272488-08a2-449f-99a9-9825f2dd4a93",
+      "name": "Save & Track",
+      "nodeIds": [
+        "ca4df0ba-c3fb-43db-a676-843a7b6512c2",
+        "2279acc4-3364-4bf1-9288-54d5c08a3e58",
+        "2ed6dcf3-dd1d-495a-95ab-466550e624be"
+      ],
+      "description": "Convert the cleaned CSV to binary, upload to \"Data Cleaned\" folder, and record the file as processed."
+    }
+  ],
+  "id": "REPLACE_ON_IMPORT",
+  "tags": []
+}

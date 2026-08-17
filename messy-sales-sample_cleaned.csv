@@ -1,0 +1,10 @@
+row_id,region,total_revenue,total_revenue_footnote,growth_pct,units_sold,fiscal_year_start_year,fiscal_year_end_year,lead_rep
+1,Northeast,1240500,,0.45,3200,2023,2024,A. Chen
+2,Midwest,980000,,0.12,2750,2023,2024,R. Patel
+3,South,1105250,[1],,3010,2023,2024,M. Diaz
+4,West,2410000,,-0.03,5140,2023,2024,K. Osei
+5,Mountain,612300,,0.08,1480,2023,2024,J. Whitfield
+6,Pacific,1875000,,0.22,4025,2023,2024,L. Nakamura
+7,Southwest,745900,,,1990,2023,2024,T. Alvarez
+8,Great Lakes,1033400,[2],0.06,2610,2023,2024,S. Brennan
+9,Plains,488150,,,1105,2023,2024,D. Okonkwo
